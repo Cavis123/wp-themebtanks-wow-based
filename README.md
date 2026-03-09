@@ -1,4 +1,12 @@
 # wp-themebtanks-wow-based
+<img width="1912" height="903" alt="{9659A08B-1021-4358-8013-8A1B38034BF0}" src="https://github.com/user-attachments/assets/09015dc5-3c90-4fbc-8552-a1867ef0d48b" />
+<img width="1565" height="902" alt="{8DC40D8E-E200-47A7-B7B7-A177D22BFDF5}" src="https://github.com/user-attachments/assets/e3769029-e04c-475b-907f-7c660addbfe1" />
+<img width="1565" height="907" alt="{34CEBFEA-B3AA-41F6-AE78-E10496FEE558}" src="https://github.com/user-attachments/assets/fe1eeb75-b25d-4148-b380-866a6d4ac046" />
+<img width="1383" height="895" alt="{4CEBDD00-6DAE-4C41-9E46-7705FE90A5E7}" src="https://github.com/user-attachments/assets/484539c2-d438-4776-96e9-ba218e7602a4" />
+
+
+
+
 BattleTanks WoW based Portal Theme for btanks.net comunity This theme has been upgraded to make the site easier to manage from WordPress and more polished visually, while keeping the original BTanks structure and live ranking workflow.
 BattleTanks WoW Portal Theme Update Summary
 This theme has been upgraded to make the site easier to manage from WordPress and more polished visually, while keeping the original BTanks structure and live ranking workflow.
