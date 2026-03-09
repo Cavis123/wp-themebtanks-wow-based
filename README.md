@@ -9,7 +9,7 @@
 
 BattleTanks WoW based Portal Theme for btanks.net comunity This theme has been upgraded to make the site easier to manage from WordPress and more polished visually, while keeping the original BTanks structure and live ranking workflow.
 BattleTanks WoW Portal Theme Update Summary
-This theme has been upgraded to make the site easier to manage from WordPress and more polished visually, while keeping the original BTanks structure and live ranking workflow.
+
 
 What was implemented
 Full custom WordPress theme structure with reusable template parts.
