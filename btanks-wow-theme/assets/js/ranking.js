@@ -3,7 +3,7 @@ const BTANKS_RANKING_THEME = (window.BTANKS_RANKING_THEME || {});
 
 const RANKING_API_URL = (BTANKS_ENDPOINT && BTANKS_ENDPOINT.trim().length)
   ? BTANKS_ENDPOINT
-  : "https://battle-tanks-ranking-api.gabriel-f0d.workers.dev/ranking/latest";
+  : "https://firefly-ranking-worker.gabriel-f0d.workers.dev/ranking/latest";
 const BT_VISIBLE_ROWS = 15;
 
 let BT_TOP50 = [];
@@ -11,6 +11,7 @@ let currentSort = {
   column: "rank",
   asc: true,
   expanded: false,
+  query: "",
 };
 
 function safeNumber(value, fallback = null) {
@@ -123,23 +124,32 @@ function appendTextCell(tr, value, className) {
   return td;
 }
 
-function renderRankingTable(limit) {
+function getFilteredRows() {
+  const query = String(currentSort.query || "").trim().toLowerCase();
+  if (!query) return BT_TOP50;
+
+  return BT_TOP50.filter((row) =>
+    String(row.player || "").toLowerCase().includes(query)
+  );
+}
+
+function renderRankingTable(limit, rows = BT_TOP50) {
   const tbody = document.querySelector("#ranking-table tbody");
   if (!tbody) return;
 
   tbody.innerHTML = "";
 
-  if (!BT_TOP50.length) {
+  if (!rows.length) {
     const tr = document.createElement("tr");
     const td = document.createElement("td");
     td.colSpan = 13;
-    td.textContent = "No ranking data available.";
+    td.textContent = currentSort.query ? "No players match your search." : "No ranking data available.";
     tr.appendChild(td);
     tbody.appendChild(tr);
     return;
   }
 
-  BT_TOP50.slice(0, limit).forEach((row) => {
+  rows.slice(0, limit).forEach((row) => {
     const tr = document.createElement("tr");
     const tier = getTierByElo(row.elo);
 
@@ -187,12 +197,12 @@ function renderRankingTable(limit) {
   });
 }
 
-function renderTop5() {
+function renderTop5(rows = BT_TOP50) {
   const box = document.getElementById("btanks-top5");
   if (!box) return;
   box.innerHTML = "";
 
-  const top = BT_TOP50.slice(0, 5);
+  const top = rows.slice(0, 5);
   if (!top.length) {
     box.innerHTML = '<div class="top5-item"><span class="top5-rank">-</span><span class="top5-name">No data</span><span class="top5-elo">-</span></div>';
     return;
@@ -262,9 +272,10 @@ function applySort() {
     return 0;
   });
 
-  const limit = currentSort.expanded ? BT_TOP50.length : BT_VISIBLE_ROWS;
-  renderRankingTable(limit);
-  renderTop5();
+  const filteredRows = getFilteredRows();
+  const limit = currentSort.expanded ? filteredRows.length : BT_VISIBLE_ROWS;
+  renderRankingTable(limit, filteredRows);
+  renderTop5(filteredRows);
 }
 
 function initSorting() {
@@ -305,6 +316,174 @@ function initSorting() {
   });
 }
 
+function averageFromTotals(total, games) {
+  const totalNum = safeNumber(total, null);
+  const gamesNum = safeNumber(games, null);
+  if (totalNum === null || gamesNum === null || gamesNum <= 0) return null;
+  return totalNum / gamesNum;
+}
+
+function computeWinRatePercent(entryLike) {
+  const explicit = safeNumber(entryLike.win_rate, null);
+  if (explicit !== null) return explicit;
+
+  const wins = safeNumber(entryLike.wins, safeNumber(entryLike.wins_count, 0));
+  const losses = safeNumber(entryLike.losses, safeNumber(entryLike.losses_count, 0));
+  const leaves = safeNumber(entryLike.leaves, safeNumber(entryLike.leaves_count, 0));
+  const games = safeNumber(entryLike.games_count, null);
+
+  let denominator = wins + losses;
+  if (denominator <= 0 && games !== null && games > 0) {
+    denominator = games;
+  } else if (games !== null && games > denominator) {
+    denominator = games;
+  } else if (denominator <= 0 && leaves > 0) {
+    denominator = wins + losses + leaves;
+  }
+
+  if (denominator <= 0) return null;
+  return (wins / denominator) * 100;
+}
+
+function normalizeEntry(entryLike, fallbackRank) {
+  const gamesCount = safeNumber(entryLike.games_count, null);
+  const killsAvg = safeNumber(entryLike.kills_avg, averageFromTotals(entryLike.kills_total, gamesCount));
+  const deathsAvg = safeNumber(entryLike.deaths_avg, averageFromTotals(entryLike.deaths_total, gamesCount));
+  const assistsAvg = safeNumber(entryLike.assists_avg, averageFromTotals(entryLike.assists_total, gamesCount));
+  const supportAvg = safeNumber(entryLike.support_avg, averageFromTotals(entryLike.support_total, gamesCount));
+  const performAvg = safeNumber(
+    entryLike.perform_avg,
+    safeNumber(entryLike.performance_avg, averageFromTotals(entryLike.performance_total, gamesCount))
+  );
+
+  const kdsFromAvg = (killsAvg !== null && supportAvg !== null && deathsAvg !== null && deathsAvg > 0)
+    ? ((killsAvg + supportAvg) / deathsAvg)
+    : null;
+  let kds = kdsFromAvg;
+
+  if (kds === null) {
+    const killsTotal = safeNumber(entryLike.kills_total, null);
+    const supportTotal = safeNumber(entryLike.support_total, null);
+    const deathsTotal = safeNumber(entryLike.deaths_total, null);
+    if (killsTotal !== null && supportTotal !== null && deathsTotal !== null && deathsTotal > 0) {
+      kds = (killsTotal + supportTotal) / deathsTotal;
+    }
+  }
+
+  // Legacy fallback: if totals/avg are missing.
+  if (kds === null) {
+    kds = safeNumber(entryLike.kds_rate, null);
+  }
+  if (kds === null) {
+    kds = safeNumber(entryLike.kdr, null);
+  }
+
+  const winRateNumeric = computeWinRatePercent(entryLike);
+  const resolvedRank = safeNumber(entryLike.rank, safeNumber(fallbackRank, null));
+
+  const row = {
+    rank: resolvedRank,
+    player: entryLike.player || entryLike.battletag || entryLike.name || "-",
+    elo: safeNumber(entryLike.elo, safeNumber(entryLike.rating, safeNumber(entryLike.mmr, null))),
+    winRate: formatPercent(winRateNumeric, 2),
+    wins: safeNumber(entryLike.wins, safeNumber(entryLike.wins_count, 0)),
+    losses: safeNumber(entryLike.losses, safeNumber(entryLike.losses_count, 0)),
+    leaves: safeNumber(entryLike.leaves, safeNumber(entryLike.leaves_count, safeNumber(entryLike.kicked_count, 0))),
+    kds: kds,
+    killsAvg: killsAvg,
+    deathsAvg: deathsAvg,
+    assistsAvg: assistsAvg,
+    supportAvg: supportAvg,
+    performAvg: performAvg,
+    raw: entryLike.raw || "",
+  };
+
+  // Optional debug: set window.BTANKS_DEBUG_KDS = true in devtools
+  if (typeof window !== "undefined" && window.BTANKS_DEBUG_KDS) {
+    console.debug("[BTANKS KDS]", {
+      player: row.player,
+      api_kdr: entryLike.kdr,
+      api_kds_rate: entryLike.kds_rate,
+      kills_avg: entryLike.kills_avg,
+      deaths_avg: entryLike.deaths_avg,
+      support_avg: entryLike.support_avg,
+      computed_kills_plus_support_div_deaths_avg: kdsFromAvg,
+      rendered_kds: row.kds,
+      rendered_kds_2dp: formatNumber(row.kds, 2),
+    });
+  }
+
+  return row;
+}
+
+function normalizeEntries(rawEntries) {
+  const source = Array.isArray(rawEntries) ? rawEntries : [];
+  const normalized = source
+    .map((entry, index) => normalizeEntry(entry || {}, index + 1))
+    .filter((row) => row.player && row.player !== "-" && row.elo !== null);
+
+  if (!normalized.length) return [];
+
+  const hasExplicitRank = normalized.some((row) => safeNumber(row.rank, null) !== null);
+
+  if (!hasExplicitRank) {
+    normalized.sort((a, b) => {
+      const ae = safeNumber(a.elo, -Infinity);
+      const be = safeNumber(b.elo, -Infinity);
+      return be - ae;
+    });
+    normalized.forEach((row, index) => {
+      row.rank = index + 1;
+    });
+    return normalized;
+  }
+
+  normalized.sort((a, b) => {
+    const ar = safeNumber(a.rank, Number.MAX_SAFE_INTEGER);
+    const br = safeNumber(b.rank, Number.MAX_SAFE_INTEGER);
+    if (ar !== br) return ar - br;
+    const ae = safeNumber(a.elo, -Infinity);
+    const be = safeNumber(b.elo, -Infinity);
+    return be - ae;
+  });
+
+  normalized.forEach((row, index) => {
+    if (safeNumber(row.rank, null) === null) {
+      row.rank = index + 1;
+    }
+  });
+
+  return normalized;
+}
+
+function extractEntriesFromPayload(data) {
+  const topEntries = Array.isArray(data?.entries) ? data.entries : [];
+  if (topEntries.length) return topEntries;
+
+  const payload = data && typeof data === "object" ? data.payload : null;
+  const payloadEntries = Array.isArray(payload?.entries) ? payload.entries : [];
+  if (payloadEntries.length) return payloadEntries;
+
+  const seasonStats = Array.isArray(payload?.datasets?.firefly_SeasonUserStats)
+    ? payload.datasets.firefly_SeasonUserStats
+    : [];
+  if (seasonStats.length) return seasonStats;
+
+  return [];
+}
+
+function extractUpdatedAt(data) {
+  const payload = data && typeof data === "object" ? data.payload : null;
+  return (
+    data?.updated_at_human ||
+    data?.updated_at ||
+    payload?.updated_at_human ||
+    payload?.updated_at ||
+    data?.generated_at ||
+    ""
+  );
+}
+
 async function loadRankingFromApi() {
   const lastUpdateEl = document.getElementById("ranking-last-update");
 
@@ -322,37 +501,20 @@ async function loadRankingFromApi() {
     }
 
     const data = await res.json();
-    const entries = Array.isArray(data.entries) ? data.entries : [];
+    const entries = extractEntriesFromPayload(data);
 
     if (lastUpdateEl) {
-      const updatedAtHuman = data.updated_at_human || data.updated_at || "";
+      const updatedAtHuman = extractUpdatedAt(data);
       lastUpdateEl.textContent = updatedAtHuman
         ? `Last update: ${updatedAtHuman}`
         : "Last update: unknown";
     }
 
-    BT_TOP50 = entries.map((e) => {
-      const winRateNumeric = safeNumber(e.win_rate);
-      return {
-        rank: e.rank,
-        player: e.player,
-        elo: safeNumber(e.elo),
-        winRate: formatPercent(winRateNumeric, 2),
-        wins: e.wins ?? 0,
-        losses: e.losses ?? 0,
-        leaves: e.leaves ?? 0,
-        kds: safeNumber(e.kds_rate),
-        killsAvg: safeNumber(e.kills_avg),
-        deathsAvg: safeNumber(e.deaths_avg),
-        assistsAvg: safeNumber(e.assists_avg),
-        supportAvg: safeNumber(e.support_avg),
-        performAvg: safeNumber(e.perform_avg),
-        raw: e.raw || "",
-      };
-    });
+    const hasExplicitRank = entries.some((entry) => safeNumber(entry?.rank, null) !== null);
+    BT_TOP50 = normalizeEntries(entries);
 
-    currentSort.column = "rank";
-    currentSort.asc = true;
+    currentSort.column = hasExplicitRank ? "rank" : "elo";
+    currentSort.asc = hasExplicitRank ? true : false;
     applySort();
   } catch (err) {
     console.error("Error loading ranking:", err);
@@ -367,18 +529,37 @@ function initRankingToggle() {
   if (!toggleBtn) return;
 
   currentSort.expanded = false;
-  renderRankingTable(BT_VISIBLE_ROWS);
+  renderRankingTable(BT_VISIBLE_ROWS, getFilteredRows());
 
   toggleBtn.addEventListener("click", () => {
     currentSort.expanded = !currentSort.expanded;
     toggleBtn.setAttribute("aria-expanded", currentSort.expanded ? "true" : "false");
+    const filteredRows = getFilteredRows();
     if (currentSort.expanded) {
-      renderRankingTable(BT_TOP50.length);
+      renderRankingTable(filteredRows.length, filteredRows);
       toggleBtn.textContent = "See less";
     } else {
-      renderRankingTable(BT_VISIBLE_ROWS);
+      renderRankingTable(BT_VISIBLE_ROWS, filteredRows);
       toggleBtn.textContent = "See more";
     }
+  });
+}
+
+function initPlayerSearch() {
+  const input = document.getElementById("ranking-player-search");
+  if (!input) return;
+
+  input.addEventListener("input", () => {
+    currentSort.query = input.value || "";
+    currentSort.expanded = false;
+
+    const toggleBtn = document.getElementById("ranking-toggle");
+    if (toggleBtn) {
+      toggleBtn.textContent = "See more";
+      toggleBtn.setAttribute("aria-expanded", "false");
+    }
+
+    applySort();
   });
 }
 
@@ -388,5 +569,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   initSorting();
   initRankingToggle();
+  initPlayerSearch();
   loadRankingFromApi();
 });

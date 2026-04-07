@@ -642,8 +642,8 @@ body::before {
   min-width: 0;
 }
 .top5-tier-icon {
-  width: 40px;
-  height: 40px;
+  width: 18px;
+  height: 18px;
   object-fit: contain;
   flex: 0 0 auto;
   filter: drop-shadow(0 0 5px rgba(0,0,0,.35));
@@ -1020,6 +1020,29 @@ body::before {
   font-size: 12px;
 }
 
+.ranking-search {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid rgba(210,178,109,.18);
+  background: rgba(17,13,22,.76);
+  padding: 0 10px;
+}
+
+.ranking-search input {
+  width: 180px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.ranking-search input::placeholder {
+  color: var(--text-muted);
+}
+
 .ranking-table-wrap {
   border-radius: 18px;
   overflow: auto;
@@ -1049,8 +1072,8 @@ body::before {
 }
 
 .ranking-tier-icon {
-  width: 24px;
-  height: 24px;
+  width: 16px;
+  height: 16px;
   object-fit: contain;
   flex: 0 0 auto;
   filter: drop-shadow(0 0 4px rgba(0,0,0,.32));

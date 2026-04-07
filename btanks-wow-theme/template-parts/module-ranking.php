@@ -18,6 +18,10 @@
           <span class="ranking-badge">Sort any column</span>
           <span class="ranking-badge">See top 50</span>
           <span class="ranking-badge">Live JSON source</span>
+          <label class="ranking-search" for="ranking-player-search">
+            <span class="screen-reader-text">Search player</span>
+            <input id="ranking-player-search" type="search" placeholder="Search player..." autocomplete="off">
+          </label>
         </div>
       </div>
 

@@ -174,7 +174,7 @@ add_action('wp_enqueue_scripts', function () {
     wp_enqueue_script('btanks-ranking', $uri . '/assets/js/ranking.js', [], btanks_asset_version('assets/js/ranking.js'), true);
 
     // Configure ranking endpoint from WP (edit in Customizer below)
-    $endpoint = get_theme_mod('btanks_ranking_endpoint', 'https://portfolio.gabriel-f0d.workers.dev/api/ranking');
+    $endpoint = get_theme_mod('btanks_ranking_endpoint', 'https://firefly-ranking-worker.gabriel-f0d.workers.dev/ranking/latest');
     wp_add_inline_script('btanks-ranking', 'window.BTANKS_RANKING_ENDPOINT = ' . wp_json_encode($endpoint) . ';', 'before');
 
     $tiers_enabled = (int) get_theme_mod('btanks_ranking_tiers_enabled', 1) === 1;
@@ -201,7 +201,7 @@ add_action('customize_register', function ($wp_customize) {
   ]);
 
   $wp_customize->add_setting('btanks_ranking_endpoint', [
-    'default' => 'https://portfolio.gabriel-f0d.workers.dev/api/ranking',
+    'default' => 'https://firefly-ranking-worker.gabriel-f0d.workers.dev/ranking/latest',
     'sanitize_callback' => 'esc_url_raw',
   ]);
 
